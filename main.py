@@ -105,6 +105,8 @@ class MomentPlugin(Star):
 
             # 发帖引擎
             self.post_engine = PostEngine(self.context, self.config)
+            # 让引擎能拿到主会话 umo（配置留空时跟会话模型）
+            self.post_engine.chat_bridge = self.chat_bridge
 
             # 配图桥：发帖时借「小回相机」拍一张。
             # 它没装 / 没开 / 版本不对，都只会在内部安静跳过，不影响发帖。

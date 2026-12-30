@@ -123,6 +123,34 @@ class PostEngine:
 
         return "\n".join(parts)
 
+    async def _resolve_umo(self) -> str:
+        """取当前主会话 umo：配置的 chat_bridge_session → 最近一次私聊会话。"""
+        try:
+            bridge = getattr(self, "chat_bridge", None)
+            if bridge is not None:
+                umo = await bridge.resolve_session()
+                if umo:
+                    return str(umo)
+        except Exception:
+            logger.debug("[moment] 取主会话 umo 失败", exc_info=True)
+        try:
+            return str(self.config.get("chat_bridge_session", "") or "").strip()
+        except Exception:
+            return ""
+
+    def _get_using_provider(self, umo: str = ""):
+        """按 umo 取会话模型，兼容不接受 umo 的旧签名。"""
+        try:
+            if umo:
+                try:
+                    return self.context.get_using_provider(umo)
+                except TypeError:
+                    return self.context.get_using_provider()
+            return self.context.get_using_provider()
+        except Exception:
+            logger.debug("[moment] 取 provider 失败", exc_info=True)
+            return None
+
     async def _call_llm(self, prompt: str, system_prompt: str = "") -> Optional[str]:
         """调用 AstrBot 的 LLM provider 生成回复。
 
@@ -157,11 +185,15 @@ class PostEngine:
                 if provider is None and hasattr(self.context, "get_provider_by_id"):
                     provider = self.context.get_provider_by_id(provider_id)
 
-            # 否则使用默认 provider
+            # 配置留空 / 指定供应商失效：优先跟随主会话模型
             if provider is None:
-                if hasattr(self.context, "get_using_provider"):
-                    provider = self.context.get_using_provider()
-                
+                umo = await self._resolve_umo()
+                provider = self._get_using_provider(umo)
+
+            # 再兜底：默认提供商
+            if provider is None:
+                provider = self._get_using_provider()
+
             if provider is None:
                 logger.warning("[moment] 无法获取 LLM provider")
                 return None
